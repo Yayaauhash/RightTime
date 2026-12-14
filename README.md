@@ -1,4 +1,5 @@
 # RightTime
+<<<<<<< HEAD
 
 RightTime is a Flutter app for sharing relevant information with the right
 people at the right time. It uses Material 3 and Firebase Authentication and
@@ -111,3 +112,6 @@ Run tests with `flutter test`.
 - Firebase Spark quotas apply. Exceeding a no-cost quota can pause that
   product's usage until the quota resets; it does not automatically upgrade
   the project to a paid plan.
+=======
+Sebuah aplikasi untuk mencari informasi disekitar,dari sesama user yang berada ditempat yang sama.
+>>>>>>> f4f19f978035b2bd2fa920f918b9d20bb0794cf4
