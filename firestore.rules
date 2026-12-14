@@ -1,0 +1,249 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    match /announcements/{announcementId} {
+      allow get: if signedIn() && resource.data.status == 'published';
+      allow list: if signedIn()
+        && request.query.limit != null
+        && request.query.limit <= 100
+        && resource.data.status == 'published';
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'title', 'details', 'category', 'authorId', 'isImportant',
+          'status', 'createdAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'title', 'details', 'category', 'authorId', 'isImportant',
+          'status', 'createdAt'
+        ])
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 80
+        && request.resource.data.details is string
+        && request.resource.data.details.size() > 0
+        && request.resource.data.details.size() <= 500
+        && request.resource.data.category in ['Kampus', 'Komunitas', 'Pendidikan']
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.isImportant == false
+        && request.resource.data.status == 'published'
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /users/{userId}/savedAnnouncements/{announcementId} {
+      allow get: if signedIn() && request.auth.uid == userId;
+      allow list: if signedIn()
+        && request.auth.uid == userId
+        && request.query.limit != null
+        && request.query.limit <= 100;
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['announcementId', 'savedAt'])
+        && request.resource.data.keys().hasAll(['announcementId', 'savedAt'])
+        && request.resource.data.announcementId == announcementId
+        && request.resource.data.savedAt == request.time
+        && exists(/databases/$(database)/documents/announcements/$(announcementId))
+        && get(/databases/$(database)/documents/announcements/$(announcementId)).data.status == 'published';
+      allow update: if false;
+      allow delete: if signedIn() && request.auth.uid == userId;
+    }
+
+    match /users/{userId} {
+      allow get: if signedIn() && request.auth.uid == userId;
+      allow list: if false;
+      allow create, update: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.uid == userId
+        && request.resource.data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'photoUrl', 'university', 'major',
+          'academicYear', 'occupation', 'customOccupation', 'bio',
+          'subjectsToTeach', 'subjectsToLearn',
+          'tutoringPreference', 'locationEnabled', 'locationSharingEnabled',
+          'locationGeohash', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.locationEnabled is bool
+        && request.resource.data.locationSharingEnabled is bool
+        && request.resource.data.locationGeohash is string
+        && request.resource.data.locationGeohash.size() <= 5
+        && ((request.resource.data.locationSharingEnabled
+              && request.resource.data.locationGeohash.size() == 5)
+          || (!request.resource.data.locationSharingEnabled
+              && request.resource.data.locationGeohash.size() == 0))
+        && (!request.resource.data.keys().hasAny(['occupation'])
+          || (request.resource.data.occupation is string
+            && request.resource.data.occupation in [
+              'student', 'lecturer', 'teacher', 'tutor', 'campus_staff', 'other'
+            ]))
+        && (!request.resource.data.keys().hasAny(['customOccupation'])
+          || (request.resource.data.customOccupation is string
+            && request.resource.data.customOccupation.size() <= 60))
+        && (!(request.resource.data.keys().hasAll([
+              'occupation', 'customOccupation'
+            ]) && request.resource.data.occupation == 'other')
+          || request.resource.data.customOccupation.size() > 0);
+      allow delete: if false;
+    }
+
+    match /directory/{userId} {
+      allow get: if signedIn() && resource.data.locationEnabled == true;
+      allow list: if signedIn()
+        && request.query.limit != null
+        && request.query.limit <= 100
+        && resource.data.locationEnabled == true;
+      allow create, update: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.uid == userId
+        && request.resource.data.keys().hasOnly([
+          'uid', 'displayName', 'photoUrl', 'university', 'major',
+          'academicYear', 'occupation', 'customOccupation', 'bio',
+          'subjectsToTeach', 'subjectsToLearn',
+          'tutoringPreference', 'locationEnabled', 'locationSharingEnabled',
+          'locationGeohash', 'updatedAt'
+        ])
+        && request.resource.data.locationEnabled is bool
+        && request.resource.data.locationSharingEnabled is bool
+        && request.resource.data.locationGeohash is string
+        && request.resource.data.locationGeohash.size() <= 5
+        && ((request.resource.data.locationSharingEnabled
+              && request.resource.data.locationGeohash.size() == 5)
+          || (!request.resource.data.locationSharingEnabled
+              && request.resource.data.locationGeohash.size() == 0))
+        && (!request.resource.data.keys().hasAny(['occupation'])
+          || (request.resource.data.occupation is string
+            && request.resource.data.occupation in [
+              'student', 'lecturer', 'teacher', 'tutor', 'campus_staff', 'other'
+            ]))
+        && (!request.resource.data.keys().hasAny(['customOccupation'])
+          || (request.resource.data.customOccupation is string
+            && request.resource.data.customOccupation.size() <= 60))
+        && (!(request.resource.data.keys().hasAll([
+              'occupation', 'customOccupation'
+            ]) && request.resource.data.occupation == 'other')
+          || request.resource.data.customOccupation.size() > 0);
+      allow delete: if false;
+    }
+
+    match /conversations/{conversationId} {
+      allow get: if signedIn()
+        && (resource == null
+          || (resource.data.keys().hasAny(['isPublic'])
+            && resource.data.isPublic == true)
+          || request.auth.uid in resource.data.participantIds);
+      allow list: if signedIn()
+        && ((resource.data.keys().hasAny(['isPublic'])
+            && resource.data.isPublic == true)
+          || request.auth.uid in resource.data.participantIds);
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'name', 'description', 'type', 'isPublic', 'participantIds',
+          'lastMessage', 'createdAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'type', 'participantIds', 'createdAt'
+        ])
+        && request.resource.data.participantIds is list
+        && request.resource.data.participantIds.size() <= 50
+        && (
+          (request.resource.data.type == 'group'
+            && request.resource.data.keys().hasAny(['isPublic'])
+            && request.resource.data.isPublic == true
+            && conversationId in [
+              'public-campus-info',
+              'public-study-help',
+              'public-scholarships'
+            ]
+            && request.resource.data.participantIds.size() == 1
+            && request.resource.data.name is string
+            && request.resource.data.name.size() > 0
+            && request.resource.data.name.size() <= 60
+            && request.resource.data.description is string
+            && request.auth.uid in request.resource.data.participantIds
+          )
+          || (request.resource.data.type == 'group'
+            && (!request.resource.data.keys().hasAny(['isPublic'])
+              || request.resource.data.isPublic == false)
+            && request.resource.data.participantIds.size() >= 2
+            && request.resource.data.name is string
+            && request.resource.data.name.size() > 0
+            && request.resource.data.name.size() <= 60
+            && request.auth.uid in request.resource.data.participantIds
+          )
+          || (request.resource.data.type == 'direct'
+            && !request.resource.data.keys().hasAny(['isPublic'])
+            && request.resource.data.participantIds.size() == 2
+            && request.auth.uid in request.resource.data.participantIds
+          )
+        );
+      allow update: if signedIn()
+        && (
+          (resource.data.keys().hasAny(['isPublic'])
+            && resource.data.isPublic == true
+            && !(request.auth.uid in resource.data.participantIds)
+            && request.resource.data.participantIds.hasAll(resource.data.participantIds)
+            && request.resource.data.participantIds.size()
+              == resource.data.participantIds.size() + 1
+            && request.resource.data.participantIds.size() <= 50
+            && request.auth.uid in request.resource.data.participantIds
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['participantIds'])
+          )
+          || (request.auth.uid in resource.data.participantIds
+            && request.resource.data.participantIds == resource.data.participantIds
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'lastMessage', 'lastMessageAt', 'lastSenderId'
+            ])
+            && request.resource.data.lastSenderId == request.auth.uid
+            && request.resource.data.lastMessage is string
+            && request.resource.data.lastMessage.size() <= 4000
+          )
+        );
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if signedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantIds;
+        allow create: if signedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantIds
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && (
+            (request.resource.data.keys().hasOnly([
+                'senderId', 'text', 'createdAt'
+              ])
+              && request.resource.data.text is string
+              && request.resource.data.text.size() > 0
+              && request.resource.data.text.size() <= 4000)
+            || (request.resource.data.keys().hasOnly([
+                'senderId', 'text', 'createdAt', 'type', 'mediaPath'
+              ])
+              && request.resource.data.type in ['image', 'audio']
+              && request.resource.data.text
+                == (request.resource.data.type == 'image'
+                  ? 'Photo message'
+                  : 'Voice message')
+              && request.resource.data.mediaPath is string
+              && request.resource.data.mediaPath.size() <= 300
+              && request.resource.data.mediaPath.split('/').size() == 3
+              && request.resource.data.mediaPath.split('/')[0] == conversationId
+              && request.resource.data.mediaPath.split('/')[1] == request.auth.uid
+              && ((request.resource.data.type == 'image'
+                  && request.resource.data.mediaPath.split('/')[2]
+                    .matches('^[A-Za-z0-9-]+[.]jpg$'))
+                || (request.resource.data.type == 'audio'
+                  && request.resource.data.mediaPath.split('/')[2]
+                    .matches('^[A-Za-z0-9-]+[.]m4a$'))))
+          );
+        allow update, delete: if false;
+      }
+
+      match /metadata/{metadataId} {
+        allow read, write: if signedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantIds;
+      }
+    }
+  }
+}
